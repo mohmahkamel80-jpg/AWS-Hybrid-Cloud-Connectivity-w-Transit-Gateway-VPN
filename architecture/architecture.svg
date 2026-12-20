@@ -1,0 +1,240 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1780" height="1190" viewBox="0 0 1780 1190" font-family="Liberation Sans, Arial, Helvetica, sans-serif">
+<defs>
+<marker id="a-main" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#232F3E"/></marker>
+<marker id="a-lan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6B7785"/></marker>
+<marker id="a-tun" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#ED7100"/></marker>
+<marker id="a-alt" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8A94A0"/></marker>
+</defs>
+<rect width="1780" height="1190" fill="#ffffff"/>
+<text x="20" y="34" font-size="22" font-weight="bold" fill="#232F3E">Hybrid Cloud Connectivity: Transit Gateway and Site-to-Site VPN</text>
+<text x="20" y="56" font-size="13" fill="#687078">On-premises data center + Transit Gateway hub + Dev, Staging, Prod and Shared services VPCs + Route 53 Resolver split-horizon DNS</text>
+<rect x="20" y="100" width="330" height="810" rx="6" fill="#F7F9FA" stroke="#5A6C86" stroke-width="2" stroke-dasharray="9 5"/>
+<g transform="translate(28,106) scale(0.65)"><rect width="40" height="40" rx="5" fill="#5A6C86"/><g fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="10" y="7" width="20" height="26" rx="1.5"/><path d="M15 12h2M23 12h2M15 18h2M23 18h2M15 24h2M23 24h2M18 33v-5h4v5"/></g></g>
+<text x="62" y="124" font-size="14" font-weight="bold" fill="#232F3E">Corporate data center (on premises)</text>
+<rect x="540" y="100" width="1230" height="810" rx="6" fill="none" stroke="#232F3E" stroke-width="2"/>
+<text x="552" y="122" font-size="15" font-weight="bold" fill="#232F3E">AWS Cloud</text>
+<rect x="760" y="250" width="300" height="440" rx="8" fill="#F7F9FA" stroke="#8C98A4" stroke-width="1.3" stroke-dasharray="7 5"/>
+<text x="772" y="272" font-size="13" font-weight="bold" fill="#545B64">Transit Gateway</text>
+<rect x="1180" y="130" width="580" height="130" rx="6" fill="#ffffff" stroke="#8C4FFF" stroke-width="2"/>
+<g transform="translate(1188,135) scale(0.6)"><rect width="40" height="40" rx="5" fill="#8C4FFF"/><g fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M11 27h18a6 6 0 0 0 .8-11.9A8 8 0 0 0 14.4 14 6.5 6.5 0 0 0 11 27z"/><rect x="16.5" y="20" width="9" height="6.5" rx="1" fill="#fff" stroke="none"/><path d="M18.5 20v-2a2.5 2.5 0 0 1 5 0v2"/></g></g>
+<text x="1220" y="152" font-size="13.5" font-weight="bold" fill="#232F3E">Dev VPC  10.10.0.0/16</text>
+<rect x="1195" y="162" width="550" height="88" rx="4" fill="#E9F3FA" stroke="#147EBA" stroke-width="1.3"/>
+<text x="1205" y="179" font-size="11.5" fill="#147EBA">Private subnets 10.10.1.0/24, 10.10.2.0/24</text>
+<rect x="1180" y="290" width="580" height="130" rx="6" fill="#ffffff" stroke="#8C4FFF" stroke-width="2"/>
+<g transform="translate(1188,295) scale(0.6)"><rect width="40" height="40" rx="5" fill="#8C4FFF"/><g fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M11 27h18a6 6 0 0 0 .8-11.9A8 8 0 0 0 14.4 14 6.5 6.5 0 0 0 11 27z"/><rect x="16.5" y="20" width="9" height="6.5" rx="1" fill="#fff" stroke="none"/><path d="M18.5 20v-2a2.5 2.5 0 0 1 5 0v2"/></g></g>
+<text x="1220" y="312" font-size="13.5" font-weight="bold" fill="#232F3E">Staging VPC  10.20.0.0/16</text>
+<rect x="1195" y="322" width="550" height="88" rx="4" fill="#E9F3FA" stroke="#147EBA" stroke-width="1.3"/>
+<text x="1205" y="339" font-size="11.5" fill="#147EBA">Private subnets 10.20.1.0/24, 10.20.2.0/24</text>
+<rect x="1180" y="450" width="580" height="130" rx="6" fill="#ffffff" stroke="#8C4FFF" stroke-width="2"/>
+<g transform="translate(1188,455) scale(0.6)"><rect width="40" height="40" rx="5" fill="#8C4FFF"/><g fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M11 27h18a6 6 0 0 0 .8-11.9A8 8 0 0 0 14.4 14 6.5 6.5 0 0 0 11 27z"/><rect x="16.5" y="20" width="9" height="6.5" rx="1" fill="#fff" stroke="none"/><path d="M18.5 20v-2a2.5 2.5 0 0 1 5 0v2"/></g></g>
+<text x="1220" y="472" font-size="13.5" font-weight="bold" fill="#232F3E">Prod VPC  10.30.0.0/16</text>
+<rect x="1195" y="482" width="550" height="88" rx="4" fill="#E9F3FA" stroke="#147EBA" stroke-width="1.3"/>
+<text x="1205" y="499" font-size="11.5" fill="#147EBA">Private subnets 10.30.1.0/24, 10.30.2.0/24</text>
+<rect x="1180" y="610" width="580" height="280" rx="6" fill="#ffffff" stroke="#8C4FFF" stroke-width="2"/>
+<g transform="translate(1188,615) scale(0.6)"><rect width="40" height="40" rx="5" fill="#8C4FFF"/><g fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M11 27h18a6 6 0 0 0 .8-11.9A8 8 0 0 0 14.4 14 6.5 6.5 0 0 0 11 27z"/><rect x="16.5" y="20" width="9" height="6.5" rx="1" fill="#fff" stroke="none"/><path d="M18.5 20v-2a2.5 2.5 0 0 1 5 0v2"/></g></g>
+<text x="1220" y="632" font-size="13.5" font-weight="bold" fill="#232F3E">Shared services VPC  10.0.0.0/16</text>
+<rect x="1195" y="642" width="550" height="150" rx="4" fill="#E9F3FA" stroke="#147EBA" stroke-width="1.3"/>
+<text x="1205" y="659" font-size="11.5" fill="#147EBA">Private subnets 10.0.1.0/24, 10.0.2.0/24</text>
+<path d="M122,215 L60,215 L60,555 L105,555" fill="none" stroke="#6B7785" stroke-width="1.8" marker-end="url(#a-lan)" stroke-linejoin="round"/>
+<path d="M200,414 L200,526" fill="none" stroke="#6B7785" stroke-width="1.8" marker-end="url(#a-lan)" stroke-linejoin="round"/>
+<path d="M295,545 L555,545" fill="none" stroke="#ED7100" stroke-width="2.6" marker-end="url(#a-tun)" marker-start="url(#a-tun)" stroke-linejoin="round"/>
+<path d="M295,565 L555,565" fill="none" stroke="#ED7100" stroke-width="2.6" marker-end="url(#a-tun)" marker-start="url(#a-tun)" stroke-linejoin="round"/>
+<path d="M650,526 L650,320 L815,320" fill="none" stroke="#232F3E" stroke-width="2.5" marker-end="url(#a-main)" marker-start="url(#a-main)" stroke-linejoin="round"/>
+<path d="M1005,320 L1120,320" fill="none" stroke="#232F3E" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M1120,195 L1120,750" fill="none" stroke="#232F3E" stroke-width="2.5" stroke-linejoin="round"/>
+<path d="M1120,195 L1180,195" fill="none" stroke="#232F3E" stroke-width="2.5" marker-end="url(#a-main)" stroke-linejoin="round"/>
+<path d="M1120,355 L1180,355" fill="none" stroke="#232F3E" stroke-width="2.5" marker-end="url(#a-main)" stroke-linejoin="round"/>
+<path d="M1120,515 L1180,515" fill="none" stroke="#232F3E" stroke-width="2.5" marker-end="url(#a-main)" stroke-linejoin="round"/>
+<path d="M1120,750 L1180,750" fill="none" stroke="#232F3E" stroke-width="2.5" marker-end="url(#a-main)" stroke-linejoin="round"/>
+<path d="M200,584 L200,810 L367,810" fill="none" stroke="#8A94A0" stroke-width="2.0" stroke-dasharray="8 5" marker-end="url(#a-alt)" stroke-linejoin="round"/>
+<path d="M523,810 L572,810" fill="none" stroke="#8A94A0" stroke-width="2.0" stroke-dasharray="8 5" marker-end="url(#a-alt)" marker-start="url(#a-alt)" stroke-linejoin="round"/>
+<path d="M728,810 L910,810 L910,690" fill="none" stroke="#8A94A0" stroke-width="2.0" stroke-dasharray="8 5" marker-end="url(#a-alt)" marker-start="url(#a-alt)" stroke-linejoin="round"/>
+<rect x="409" y="519" width="72" height="72" fill="#ffffff"/>
+<g transform="translate(423,533) scale(1.1)"><rect width="40" height="40" rx="5" fill="#5A6C86"/><g fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M11 27h18a6 6 0 0 0 .8-11.9A8 8 0 0 0 14.4 14 6.5 6.5 0 0 0 11 27z"/></g></g>
+<text x="445" y="599" font-size="11.5" font-weight="bold" fill="#232F3E" text-anchor="middle">Internet</text>
+<rect x="301.1" y="526" width="87.8" height="16" fill="#ffffff" fill-opacity="0.92"/>
+<text x="345" y="538" font-size="11" fill="#545B64" text-anchor="middle">IPsec tunnel 1</text>
+<rect x="301.1" y="574" width="87.8" height="16" fill="#ffffff" fill-opacity="0.92"/>
+<text x="345" y="586" font-size="11" fill="#545B64" text-anchor="middle">IPsec tunnel 2</text>
+<rect x="361.2" y="610" width="167.6" height="16" fill="#ffffff" fill-opacity="0.92"/>
+<text x="445" y="622" font-size="11" fill="#545B64" text-anchor="middle">IKEv2 + BGP (65000 to 64512)</text>
+<rect x="691.1" y="300" width="87.8" height="16" fill="#ffffff" fill-opacity="0.92"/>
+<text x="735" y="312" font-size="11" fill="#545B64" text-anchor="middle">VPN attachment</text>
+<rect x="922" y="373" width="76.4" height="16" fill="#ffffff" fill-opacity="0.92"/>
+<text x="925" y="385" font-size="11" fill="#545B64" text-anchor="start">route tables</text>
+<rect x="1015.25" y="292" width="93.5" height="16" fill="#ffffff" fill-opacity="0.92"/>
+<text x="1062" y="304" font-size="11" fill="#545B64" text-anchor="middle">VPC attachments</text>
+<rect x="205" y="788" width="144.8" height="16" fill="#ffffff" fill-opacity="0.92"/>
+<text x="208" y="800" font-size="11" fill="#545B64" text-anchor="start">Optional: Direct Connect</text>
+<rect x="782.65" y="790" width="70.7" height="16" fill="#ffffff" fill-opacity="0.92"/>
+<text x="818" y="802" font-size="11" fill="#545B64" text-anchor="middle">transit VIF</text>
+<rect x="65" y="288" width="25.1" height="16" fill="#ffffff" fill-opacity="0.92"/>
+<text x="68" y="300" font-size="11" fill="#545B64" text-anchor="start">LAN</text>
+<text x="1195" y="822" font-size="11" font-style="italic" fill="#687078">Private hosted zone aws.example.internal is associated with all four VPCs.</text>
+<text x="1195" y="844" font-size="11" font-style="italic" fill="#687078">Forwarding rule corp.example.com to 192.168.1.10 is associated with all four VPCs.</text>
+<text x="772" y="656" font-size="11" font-style="italic" fill="#687078">Dev, Staging and Prod cannot reach</text>
+<text x="772" y="672" font-size="11" font-style="italic" fill="#687078">each other (their routes live in RT: spokes).</text>
+<rect x="122.0" y="186.0" width="156" height="58" rx="7" fill="#ffffff" stroke="#9AA5B1" stroke-width="1.5"/>
+<g transform="translate(130.0,198) scale(0.85)"><rect width="40" height="40" rx="5" fill="#232F3E"/><g fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="24" height="10" rx="2"/><rect x="8" y="22" width="24" height="10" rx="2"/><path d="M13 13h.01M13 27h.01M19 13h8M19 27h8"/></g></g>
+<text x="171.0" y="212" font-size="12.5" font-weight="bold" fill="#232F3E">On-prem hosts</text>
+<text x="171.0" y="228" font-size="10.5" fill="#687078">192.168.10.0/24</text>
+<rect x="122.0" y="356.0" width="156" height="58" rx="7" fill="#ffffff" stroke="#9AA5B1" stroke-width="1.5"/>
+<g transform="translate(130.0,368) scale(0.85)"><rect width="40" height="40" rx="5" fill="#232F3E"/><g fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="24" height="10" rx="2"/><rect x="8" y="22" width="24" height="10" rx="2"/><path d="M13 13h.01M13 27h.01M19 13h8M19 27h8"/></g></g>
+<text x="171.0" y="382" font-size="12.5" font-weight="bold" fill="#232F3E">DNS server</text>
+<text x="171.0" y="398" font-size="10.5" fill="#687078">192.168.1.10</text>
+<rect x="105.0" y="526.0" width="190" height="58" rx="7" fill="#ffffff" stroke="#9AA5B1" stroke-width="1.5"/>
+<g transform="translate(113.0,538) scale(0.85)"><rect width="40" height="40" rx="5" fill="#232F3E"/><g fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="16" width="28" height="12" rx="2.5"/><path d="M12 22h.01M17 22h.01M22 22h.01"/><path d="M12 16V9M28 16V9"/><circle cx="12" cy="8" r="1.6"/><circle cx="28" cy="8" r="1.6"/><path d="M12 28v4M28 28v4"/></g></g>
+<text x="154.0" y="552" font-size="12.5" font-weight="bold" fill="#232F3E">Customer gateway</text>
+<text x="154.0" y="568" font-size="10.5" fill="#687078">ASN 65000, 203.0.113.12</text>
+<rect x="367.0" y="781.0" width="156" height="58" rx="7" fill="#ffffff" stroke="#9AA5B1" stroke-width="1.5"/>
+<g transform="translate(375.0,793) scale(0.85)"><rect width="40" height="40" rx="5" fill="#8C4FFF"/><g fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="3.5"/><circle cx="31" cy="20" r="3.5"/><path d="M12.5 20h15M16 14l-3 6 3 6M24 14l3 6-3 6"/></g></g>
+<text x="416.0" y="807" font-size="12.5" font-weight="bold" fill="#232F3E">Direct Connect</text>
+<text x="416.0" y="823" font-size="10.5" fill="#687078">location (optional)</text>
+<rect x="572.0" y="781.0" width="156" height="58" rx="7" fill="#ffffff" stroke="#9AA5B1" stroke-width="1.5"/>
+<g transform="translate(580.0,793) scale(0.85)"><rect width="40" height="40" rx="5" fill="#8C4FFF"/><g fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="3.5"/><circle cx="31" cy="20" r="3.5"/><path d="M12.5 20h15M16 14l-3 6 3 6M24 14l3 6-3 6"/></g></g>
+<text x="621.0" y="807" font-size="12.5" font-weight="bold" fill="#232F3E">DX gateway</text>
+<text x="621.0" y="823" font-size="10.5" fill="#687078">transit VIF</text>
+<rect x="555.0" y="526.0" width="190" height="58" rx="7" fill="#ffffff" stroke="#9AA5B1" stroke-width="1.5"/>
+<g transform="translate(563.0,538) scale(0.85)"><rect width="40" height="40" rx="5" fill="#8C4FFF"/><g fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="11" y="19" width="18" height="13" rx="2.5"/><path d="M15 19v-4.5a5 5 0 0 1 10 0V19"/><circle cx="20" cy="25.5" r="1.8" fill="#fff" stroke="none"/><path d="M20 27v2.5"/></g></g>
+<text x="604.0" y="552" font-size="12.5" font-weight="bold" fill="#232F3E">Site-to-Site VPN</text>
+<text x="604.0" y="568" font-size="10.5" fill="#687078">2 tunnels, IKEv2</text>
+<rect x="815.0" y="291.0" width="190" height="58" rx="7" fill="#ffffff" stroke="#9AA5B1" stroke-width="1.5"/>
+<g transform="translate(823.0,303) scale(0.85)"><rect width="40" height="40" rx="5" fill="#8C4FFF"/><g fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="20" cy="20" r="3.5"/><path d="M22.5 17.5L30 10M17.5 17.5L10 10M22.5 22.5L30 30M17.5 22.5L10 30"/><circle cx="31" cy="9" r="2.6"/><circle cx="9" cy="9" r="2.6"/><circle cx="31" cy="31" r="2.6"/><circle cx="9" cy="31" r="2.6"/></g></g>
+<text x="864.0" y="317" font-size="12.5" font-weight="bold" fill="#232F3E">Transit Gateway</text>
+<text x="864.0" y="333" font-size="10.5" fill="#687078">ASN 64512</text>
+<rect x="785.0" y="413.0" width="250" height="74" rx="7" fill="#ffffff" stroke="#9AA5B1" stroke-width="1.5"/>
+<g transform="translate(793.0,433) scale(0.85)"><rect width="40" height="40" rx="5" fill="#8C4FFF"/><g fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="9" width="26" height="22" rx="2"/><path d="M7 16.5h26M7 24h26M20 16.5V31"/></g></g>
+<text x="834.0" y="435" font-size="12.5" font-weight="bold" fill="#232F3E">RT: spokes</text>
+<text x="834.0" y="451" font-size="10.5" fill="#687078">associated: Dev, Staging, Prod</text>
+<text x="834.0" y="464" font-size="10.5" fill="#687078">routes from: Shared, VPN</text>
+<rect x="785.0" y="543.0" width="250" height="74" rx="7" fill="#ffffff" stroke="#9AA5B1" stroke-width="1.5"/>
+<g transform="translate(793.0,563) scale(0.85)"><rect width="40" height="40" rx="5" fill="#8C4FFF"/><g fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="9" width="26" height="22" rx="2"/><path d="M7 16.5h26M7 24h26M20 16.5V31"/></g></g>
+<text x="834.0" y="565" font-size="12.5" font-weight="bold" fill="#232F3E">RT: hub</text>
+<text x="834.0" y="581" font-size="10.5" fill="#687078">associated: Shared, VPN</text>
+<text x="834.0" y="594" font-size="10.5" fill="#687078">routes from: all attachments</text>
+<rect x="1212.0" y="185.0" width="156" height="58" rx="7" fill="#ffffff" stroke="#9AA5B1" stroke-width="1.5"/>
+<g transform="translate(1220.0,197) scale(0.85)"><rect width="40" height="40" rx="5" fill="#ED7100"/><g fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="12" y="12" width="16" height="16" rx="2"/><rect x="16.5" y="16.5" width="7" height="7" rx="1"/><path d="M16 12V7M20 12V7M24 12V7M16 33v-5M20 33v-5M24 33v-5M12 16H7M12 20H7M12 24H7M33 16h-5M33 20h-5M33 24h-5"/></g></g>
+<text x="1261.0" y="211" font-size="12.5" font-weight="bold" fill="#232F3E">EC2</text>
+<text x="1261.0" y="227" font-size="10.5" fill="#687078">Dev, AZ a</text>
+<rect x="1412.0" y="185.0" width="156" height="58" rx="7" fill="#ffffff" stroke="#9AA5B1" stroke-width="1.5"/>
+<g transform="translate(1420.0,197) scale(0.85)"><rect width="40" height="40" rx="5" fill="#ED7100"/><g fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="12" y="12" width="16" height="16" rx="2"/><rect x="16.5" y="16.5" width="7" height="7" rx="1"/><path d="M16 12V7M20 12V7M24 12V7M16 33v-5M20 33v-5M24 33v-5M12 16H7M12 20H7M12 24H7M33 16h-5M33 20h-5M33 24h-5"/></g></g>
+<text x="1461.0" y="211" font-size="12.5" font-weight="bold" fill="#232F3E">EC2</text>
+<text x="1461.0" y="227" font-size="10.5" fill="#687078">Dev, AZ b</text>
+<rect x="1212.0" y="345.0" width="156" height="58" rx="7" fill="#ffffff" stroke="#9AA5B1" stroke-width="1.5"/>
+<g transform="translate(1220.0,357) scale(0.85)"><rect width="40" height="40" rx="5" fill="#ED7100"/><g fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="12" y="12" width="16" height="16" rx="2"/><rect x="16.5" y="16.5" width="7" height="7" rx="1"/><path d="M16 12V7M20 12V7M24 12V7M16 33v-5M20 33v-5M24 33v-5M12 16H7M12 20H7M12 24H7M33 16h-5M33 20h-5M33 24h-5"/></g></g>
+<text x="1261.0" y="371" font-size="12.5" font-weight="bold" fill="#232F3E">EC2</text>
+<text x="1261.0" y="387" font-size="10.5" fill="#687078">Staging, AZ a</text>
+<rect x="1412.0" y="345.0" width="156" height="58" rx="7" fill="#ffffff" stroke="#9AA5B1" stroke-width="1.5"/>
+<g transform="translate(1420.0,357) scale(0.85)"><rect width="40" height="40" rx="5" fill="#ED7100"/><g fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="12" y="12" width="16" height="16" rx="2"/><rect x="16.5" y="16.5" width="7" height="7" rx="1"/><path d="M16 12V7M20 12V7M24 12V7M16 33v-5M20 33v-5M24 33v-5M12 16H7M12 20H7M12 24H7M33 16h-5M33 20h-5M33 24h-5"/></g></g>
+<text x="1461.0" y="371" font-size="12.5" font-weight="bold" fill="#232F3E">EC2</text>
+<text x="1461.0" y="387" font-size="10.5" fill="#687078">Staging, AZ b</text>
+<rect x="1212.0" y="505.0" width="156" height="58" rx="7" fill="#ffffff" stroke="#9AA5B1" stroke-width="1.5"/>
+<g transform="translate(1220.0,517) scale(0.85)"><rect width="40" height="40" rx="5" fill="#ED7100"/><g fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="12" y="12" width="16" height="16" rx="2"/><rect x="16.5" y="16.5" width="7" height="7" rx="1"/><path d="M16 12V7M20 12V7M24 12V7M16 33v-5M20 33v-5M24 33v-5M12 16H7M12 20H7M12 24H7M33 16h-5M33 20h-5M33 24h-5"/></g></g>
+<text x="1261.0" y="531" font-size="12.5" font-weight="bold" fill="#232F3E">EC2</text>
+<text x="1261.0" y="547" font-size="10.5" fill="#687078">Prod, AZ a</text>
+<rect x="1412.0" y="505.0" width="156" height="58" rx="7" fill="#ffffff" stroke="#9AA5B1" stroke-width="1.5"/>
+<g transform="translate(1420.0,517) scale(0.85)"><rect width="40" height="40" rx="5" fill="#ED7100"/><g fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="12" y="12" width="16" height="16" rx="2"/><rect x="16.5" y="16.5" width="7" height="7" rx="1"/><path d="M16 12V7M20 12V7M24 12V7M16 33v-5M20 33v-5M24 33v-5M12 16H7M12 20H7M12 24H7M33 16h-5M33 20h-5M33 24h-5"/></g></g>
+<text x="1461.0" y="531" font-size="12.5" font-weight="bold" fill="#232F3E">EC2</text>
+<text x="1461.0" y="547" font-size="10.5" fill="#687078">Prod, AZ b</text>
+<rect x="1200.0" y="696.0" width="170" height="58" rx="7" fill="#ffffff" stroke="#9AA5B1" stroke-width="1.5"/>
+<g transform="translate(1208.0,708) scale(0.85)"><rect width="40" height="40" rx="5" fill="#8C4FFF"/><g fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="21" cy="20" r="11"/><path d="M3 20h12M11.5 16.5L15 20l-3.5 3.5"/><circle cx="23" cy="20" r="2.2" fill="#fff" stroke="none"/></g></g>
+<text x="1249.0" y="722" font-size="12.5" font-weight="bold" fill="#232F3E">R53 Resolver</text>
+<text x="1249.0" y="738" font-size="10.5" fill="#687078">inbound endpoint</text>
+<rect x="1395.0" y="696.0" width="170" height="58" rx="7" fill="#ffffff" stroke="#9AA5B1" stroke-width="1.5"/>
+<g transform="translate(1403.0,708) scale(0.85)"><rect width="40" height="40" rx="5" fill="#8C4FFF"/><g fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="19" cy="20" r="11"/><path d="M25 20h12M33.5 16.5L37 20l-3.5 3.5"/><circle cx="17" cy="20" r="2.2" fill="#fff" stroke="none"/></g></g>
+<text x="1444.0" y="722" font-size="12.5" font-weight="bold" fill="#232F3E">R53 Resolver</text>
+<text x="1444.0" y="738" font-size="10.5" fill="#687078">outbound endpoint</text>
+<rect x="1577.0" y="696.0" width="156" height="58" rx="7" fill="#ffffff" stroke="#9AA5B1" stroke-width="1.5"/>
+<g transform="translate(1585.0,708) scale(0.85)"><rect width="40" height="40" rx="5" fill="#8C4FFF"/><g fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="20" cy="20" r="12"/><path d="M8 20h24M20 8c-5 4-5 20 0 24M20 8c5 4 5 20 0 24"/></g></g>
+<text x="1626.0" y="722" font-size="12.5" font-weight="bold" fill="#232F3E">Route 53</text>
+<text x="1626.0" y="738" font-size="10.5" fill="#687078">private zone</text>
+<circle cx="60" cy="385" r="11" fill="#232F3E" stroke="#ffffff" stroke-width="2"/>
+<text x="60" y="389" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">1</text>
+<circle cx="520" cy="555" r="11" fill="#232F3E" stroke="#ffffff" stroke-width="2"/>
+<text x="520" y="559" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">2</text>
+<circle cx="650" cy="430" r="11" fill="#232F3E" stroke="#ffffff" stroke-width="2"/>
+<text x="650" y="434" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">3</text>
+<circle cx="910" cy="381" r="11" fill="#232F3E" stroke="#ffffff" stroke-width="2"/>
+<text x="910" y="385" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">4</text>
+<circle cx="1062" cy="320" r="11" fill="#232F3E" stroke="#ffffff" stroke-width="2"/>
+<text x="1062" y="324" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">5</text>
+<circle cx="1360" cy="692" r="11" fill="#8C4FFF" stroke="#ffffff" stroke-width="2"/>
+<text x="1360" y="696" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">A</text>
+<circle cx="1555" cy="692" r="11" fill="#8C4FFF" stroke="#ffffff" stroke-width="2"/>
+<text x="1555" y="696" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">B</text>
+<circle cx="106" cy="358" r="11" fill="#8C4FFF" stroke="#ffffff" stroke-width="2"/>
+<text x="106" y="362" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">A</text>
+<circle cx="134" cy="358" r="11" fill="#8C4FFF" stroke="#ffffff" stroke-width="2"/>
+<text x="134" y="362" font-size="11" font-weight="bold" fill="#ffffff" text-anchor="middle">B</text>
+<rect x="20" y="935" width="560" height="235" rx="8" fill="#ffffff" stroke="#9AA5B1"/>
+<text x="32" y="957" font-size="13" font-weight="bold" fill="#232F3E">Traffic flow</text>
+<circle cx="40" cy="970" r="8" fill="#232F3E"/>
+<text x="40" y="974" font-size="9.5" font-weight="bold" fill="#ffffff" text-anchor="middle">1</text>
+<text x="56" y="974" font-size="11" fill="#232F3E">On-prem hosts reach the customer gateway</text>
+<circle cx="40" cy="987" r="8" fill="#232F3E"/>
+<text x="40" y="991" font-size="9.5" font-weight="bold" fill="#ffffff" text-anchor="middle">2</text>
+<text x="56" y="991" font-size="11" fill="#232F3E">Two IPsec tunnels (IKEv2) over the internet, BGP</text>
+<circle cx="40" cy="1004" r="8" fill="#232F3E"/>
+<text x="40" y="1008" font-size="9.5" font-weight="bold" fill="#ffffff" text-anchor="middle">3</text>
+<text x="56" y="1008" font-size="11" fill="#232F3E">VPN attachment on the Transit Gateway</text>
+<circle cx="40" cy="1021" r="8" fill="#232F3E"/>
+<text x="40" y="1025" font-size="9.5" font-weight="bold" fill="#ffffff" text-anchor="middle">4</text>
+<text x="56" y="1025" font-size="11" fill="#232F3E">Route tables: spokes isolated, hub reaches all</text>
+<circle cx="40" cy="1038" r="8" fill="#232F3E"/>
+<text x="40" y="1042" font-size="9.5" font-weight="bold" fill="#ffffff" text-anchor="middle">5</text>
+<text x="56" y="1042" font-size="11" fill="#232F3E">One attachment per VPC; VPC route tables point</text>
+<text x="56" y="1059" font-size="11" fill="#232F3E">    10.0.0.0/8 and 192.168.0.0/16 at the Transit Gateway</text>
+<circle cx="40" cy="1072" r="8" fill="#8C4FFF"/>
+<text x="40" y="1076" font-size="9.5" font-weight="bold" fill="#ffffff" text-anchor="middle">A</text>
+<text x="56" y="1076" font-size="11" fill="#232F3E">On-prem DNS forwards aws.example.internal to</text>
+<text x="56" y="1093" font-size="11" fill="#232F3E">    the inbound endpoint (over the VPN)</text>
+<circle cx="40" cy="1106" r="8" fill="#8C4FFF"/>
+<text x="40" y="1110" font-size="9.5" font-weight="bold" fill="#ffffff" text-anchor="middle">B</text>
+<text x="56" y="1110" font-size="11" fill="#232F3E">Outbound endpoint forwards corp.example.com to</text>
+<text x="56" y="1127" font-size="11" fill="#232F3E">    the on-prem DNS server (over the VPN)</text>
+<line x1="32" y1="1152" x2="64" y2="1152" stroke="#ED7100" stroke-width="2.6"/>
+<text x="72" y="1156" font-size="11" fill="#545B64">VPN tunnels</text>
+<line x1="170" y1="1152" x2="202" y2="1152" stroke="#8A94A0" stroke-width="2" stroke-dasharray="8 5"/>
+<text x="210" y="1156" font-size="11" fill="#545B64">optional Direct Connect</text>
+<rect x="600" y="935" width="520" height="235" rx="8" fill="#ffffff" stroke="#9AA5B1"/>
+<text x="612" y="957" font-size="13" font-weight="bold" fill="#232F3E">Address plan (no overlaps) and routing</text>
+<text x="616" y="983" font-size="12" fill="#545B64">On premises</text>
+<text x="790" y="983" font-size="12" font-weight="bold" fill="#232F3E">192.168.0.0/16</text>
+<rect x="608" y="991" width="504" height="22" fill="#F3F5F7"/>
+<text x="616" y="1007" font-size="12" fill="#545B64">Shared services VPC</text>
+<text x="790" y="1007" font-size="12" font-weight="bold" fill="#232F3E">10.0.0.0/16</text>
+<text x="616" y="1031" font-size="12" fill="#545B64">Dev VPC</text>
+<text x="790" y="1031" font-size="12" font-weight="bold" fill="#232F3E">10.10.0.0/16</text>
+<rect x="608" y="1039" width="504" height="22" fill="#F3F5F7"/>
+<text x="616" y="1055" font-size="12" fill="#545B64">Staging VPC</text>
+<text x="790" y="1055" font-size="12" font-weight="bold" fill="#232F3E">10.20.0.0/16</text>
+<text x="616" y="1079" font-size="12" fill="#545B64">Prod VPC</text>
+<text x="790" y="1079" font-size="12" font-weight="bold" fill="#232F3E">10.30.0.0/16</text>
+<rect x="608" y="1087" width="504" height="22" fill="#F3F5F7"/>
+<text x="616" y="1103" font-size="12" fill="#545B64">Tunnel inside CIDRs</text>
+<text x="790" y="1103" font-size="12" font-weight="bold" fill="#232F3E">169.254.10.0/30, 169.254.11.0/30</text>
+<text x="616" y="1127" font-size="12" fill="#545B64">BGP ASNs</text>
+<text x="790" y="1127" font-size="12" font-weight="bold" fill="#232F3E">AWS (TGW) 64512, on-prem 65000</text>
+<rect x="1140" y="935" width="620" height="235" rx="8" fill="#ffffff" stroke="#9AA5B1"/>
+<text x="1152" y="957" font-size="13" font-weight="bold" fill="#232F3E">VPN or Direct Connect?</text>
+<text x="1154" y="985" font-size="12.5" font-weight="bold" fill="#8C4FFF">Site-to-Site VPN</text>
+<circle cx="1158" cy="1001" r="2.3" fill="#545B64"/>
+<text x="1168" y="1005" font-size="11" fill="#232F3E">Ready in minutes, runs over the internet</text>
+<circle cx="1158" cy="1022" r="2.3" fill="#545B64"/>
+<text x="1168" y="1026" font-size="11" fill="#232F3E">Encrypted (IPsec), 1.25 Gbps per tunnel</text>
+<circle cx="1158" cy="1043" r="2.3" fill="#545B64"/>
+<text x="1168" y="1047" font-size="11" fill="#232F3E">Latency varies with the internet path</text>
+<circle cx="1158" cy="1064" r="2.3" fill="#545B64"/>
+<text x="1168" y="1068" font-size="11" fill="#232F3E">Hourly fee plus data transfer out</text>
+<text x="1454" y="985" font-size="12.5" font-weight="bold" fill="#8C4FFF">Direct Connect</text>
+<circle cx="1458" cy="1001" r="2.3" fill="#545B64"/>
+<text x="1468" y="1005" font-size="11" fill="#232F3E">Weeks to provision a dedicated link</text>
+<circle cx="1458" cy="1022" r="2.3" fill="#545B64"/>
+<text x="1468" y="1026" font-size="11" fill="#232F3E">1, 10 or 100 Gbps, consistent latency</text>
+<circle cx="1458" cy="1043" r="2.3" fill="#545B64"/>
+<text x="1468" y="1047" font-size="11" fill="#232F3E">Not encrypted by default (MACsec or VPN)</text>
+<circle cx="1458" cy="1064" r="2.3" fill="#545B64"/>
+<text x="1468" y="1068" font-size="11" fill="#232F3E">Port fee, lower data transfer rates</text>
+<text x="1154" y="1111" font-size="11" font-style="italic" fill="#545B64">Start with the VPN. Add Direct Connect for steady high-volume or latency-sensitive</text>
+<text x="1154" y="1127" font-size="11" font-style="italic" fill="#545B64">traffic, and keep the VPN as an encrypted backup path.</text>
+</svg>
