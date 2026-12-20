@@ -1,0 +1,1141 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Hybrid cloud connectivity: Transit Gateway hub with Shared/Dev/Staging/Prod VPCs, a Site-to-Site VPN
+  (IKEv2, BGP) to an on-premises router, Route 53 Resolver split-horizon DNS, and a tunnel health alarm.
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label: {default: General}
+        Parameters: [ProjectName, DeployTestInstances, TestInstanceType, LatestAmiId, AlarmEmail]
+      - Label: {default: Address plan (must not overlap)}
+        Parameters: [OnPremCidr, AwsSummaryCidr, SharedVpcCidr, DevVpcCidr, StagingVpcCidr, ProdVpcCidr]
+      - Label: {default: Site-to-Site VPN}
+        Parameters: [CustomerGatewayIp, CustomerGatewayAsn, TransitGatewayAsn, Tunnel1InsideCidr, Tunnel2InsideCidr, Tunnel1PresharedKey, Tunnel2PresharedKey]
+      - Label: {default: DNS}
+        Parameters: [PrivateZoneName, OnPremDomain, OnPremDnsIp, CheckRecordIp]
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: hybrid-net
+    AllowedPattern: '^[a-z][a-z0-9-]{1,20}$'
+    Description: Prefix for resource names.
+  OnPremCidr:
+    Type: String
+    Default: 192.168.0.0/16
+    AllowedPattern: '^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$'
+    Description: Address range of the on-premises network (advertised by the router over BGP).
+  AwsSummaryCidr:
+    Type: String
+    Default: 10.0.0.0/8
+    AllowedPattern: '^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$'
+    Description: Summary route that each VPC sends to the Transit Gateway. Must cover all four VPC ranges.
+  SharedVpcCidr:
+    Type: String
+    Default: 10.0.0.0/16
+    AllowedPattern: '^(\d{1,3}\.){2}0\.0/16$'
+  DevVpcCidr:
+    Type: String
+    Default: 10.10.0.0/16
+    AllowedPattern: '^(\d{1,3}\.){2}0\.0/16$'
+  StagingVpcCidr:
+    Type: String
+    Default: 10.20.0.0/16
+    AllowedPattern: '^(\d{1,3}\.){2}0\.0/16$'
+  ProdVpcCidr:
+    Type: String
+    Default: 10.30.0.0/16
+    AllowedPattern: '^(\d{1,3}\.){2}0\.0/16$'
+  CustomerGatewayIp:
+    Type: String
+    Default: 203.0.113.12
+    AllowedPattern: '^(\d{1,3}\.){3}\d{1,3}$'
+    Description: Public IP of the on-premises VPN device. The default is a documentation address, replace it before expecting tunnels to come up.
+  CustomerGatewayAsn:
+    Type: Number
+    Default: 65000
+    MinValue: 1
+    MaxValue: 2147483647
+  TransitGatewayAsn:
+    Type: Number
+    Default: 64512
+    MinValue: 64512
+    MaxValue: 65534
+    Description: Amazon side ASN. Must differ from the customer ASN.
+  Tunnel1InsideCidr:
+    Type: String
+    Default: 169.254.10.0/30
+    AllowedPattern: '^169\.254\.\d{1,3}\.\d{1,3}/30$'
+  Tunnel2InsideCidr:
+    Type: String
+    Default: 169.254.11.0/30
+    AllowedPattern: '^169\.254\.\d{1,3}\.\d{1,3}/30$'
+  Tunnel1PresharedKey:
+    Type: String
+    NoEcho: true
+    Default: ""
+    AllowedPattern: '^$|^[A-Za-z1-9._][A-Za-z0-9._]{7,63}$'
+    Description: Optional. 8-64 characters, letters digits . and _, not starting with 0. Leave empty to let AWS generate one.
+  Tunnel2PresharedKey:
+    Type: String
+    NoEcho: true
+    Default: ""
+    AllowedPattern: '^$|^[A-Za-z1-9._][A-Za-z0-9._]{7,63}$'
+  PrivateZoneName:
+    Type: String
+    Default: aws.example.internal
+    Description: Private hosted zone resolvable from AWS and (through the inbound endpoint) from on-premises.
+  OnPremDomain:
+    Type: String
+    Default: corp.example.com
+    Description: Domain served by the on-premises DNS server.
+  OnPremDnsIp:
+    Type: String
+    Default: 192.168.1.10
+    AllowedPattern: '^(\d{1,3}\.){3}\d{1,3}$'
+  CheckRecordIp:
+    Type: String
+    Default: 10.0.1.250
+    AllowedPattern: '^(\d{1,3}\.){3}\d{1,3}$'
+    Description: Address returned for check.<PrivateZoneName>. Lets you test DNS without any instances.
+  DeployTestInstances:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: Adds one small instance per VPC plus SSM endpoints (roughly $0.24 per hour, about $175 per month, for the 12 two-AZ endpoints) for the connectivity test.
+  TestInstanceType:
+    Type: String
+    Default: t3.micro
+  LatestAmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+  AlarmEmail:
+    Type: String
+    Default: ""
+    Description: Optional address subscribed to the tunnel alarm topic.
+
+Conditions:
+  CreateTestInstances: !Equals [!Ref DeployTestInstances, "true"]
+  HasTunnel1Key: !Not [!Equals [!Ref Tunnel1PresharedKey, ""]]
+  HasTunnel2Key: !Not [!Equals [!Ref Tunnel2PresharedKey, ""]]
+  HasAlarmEmail: !Not [!Equals [!Ref AlarmEmail, ""]]
+
+Resources:
+  # ---------------------------------------------------------------- Transit Gateway
+  TransitGateway:
+    Type: AWS::EC2::TransitGateway
+    Properties:
+      AmazonSideAsn: !Ref TransitGatewayAsn
+      DefaultRouteTableAssociation: disable
+      DefaultRouteTablePropagation: disable
+      DnsSupport: enable
+      VpnEcmpSupport: enable
+      Description: !Sub "${ProjectName} hub"
+      Tags:
+        - {Key: Name, Value: !Sub "${ProjectName}-tgw"}
+
+  SpokesRouteTable:
+    Type: AWS::EC2::TransitGatewayRouteTable
+    Properties:
+      TransitGatewayId: !Ref TransitGateway
+      Tags:
+        - {Key: Name, Value: !Sub "${ProjectName}-spokes-rt"}
+
+  HubRouteTable:
+    Type: AWS::EC2::TransitGatewayRouteTable
+    Properties:
+      TransitGatewayId: !Ref TransitGateway
+      Tags:
+        - {Key: Name, Value: !Sub "${ProjectName}-hub-rt"}
+
+  # ---------------------------------------------------------------- Shared VPC
+  SharedVpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: !Ref SharedVpcCidr
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - {Key: Name, Value: !Sub "${ProjectName}-shared-vpc"}
+
+  SharedSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref SharedVpc
+      CidrBlock: !Select [1, !Cidr [!Ref SharedVpcCidr, 4, 8]]
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      Tags:
+        - {Key: Name, Value: !Sub "${ProjectName}-shared-private-a"}
+
+  SharedSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref SharedVpc
+      CidrBlock: !Select [2, !Cidr [!Ref SharedVpcCidr, 4, 8]]
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      Tags:
+        - {Key: Name, Value: !Sub "${ProjectName}-shared-private-b"}
+
+  SharedRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref SharedVpc
+      Tags:
+        - {Key: Name, Value: !Sub "${ProjectName}-shared-rt"}
+
+  SharedRouteTableAssocA:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId: !Ref SharedRouteTable
+      SubnetId: !Ref SharedSubnetA
+
+  SharedRouteTableAssocB:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId: !Ref SharedRouteTable
+      SubnetId: !Ref SharedSubnetB
+
+  SharedTgwAttachment:
+    Type: AWS::EC2::TransitGatewayVpcAttachment
+    Properties:
+      TransitGatewayId: !Ref TransitGateway
+      VpcId: !Ref SharedVpc
+      SubnetIds: [!Ref SharedSubnetA, !Ref SharedSubnetB]
+      Tags:
+        - {Key: Name, Value: !Sub "${ProjectName}-shared-attachment"}
+
+  SharedAwsRoute:
+    Type: AWS::EC2::Route
+    DependsOn: SharedTgwAttachment
+    Properties:
+      RouteTableId: !Ref SharedRouteTable
+      DestinationCidrBlock: !Ref AwsSummaryCidr
+      TransitGatewayId: !Ref TransitGateway
+
+  SharedOnPremRoute:
+    Type: AWS::EC2::Route
+    DependsOn: SharedTgwAttachment
+    Properties:
+      RouteTableId: !Ref SharedRouteTable
+      DestinationCidrBlock: !Ref OnPremCidr
+      TransitGatewayId: !Ref TransitGateway
+
+  SharedTgwAssociation:
+    Type: AWS::EC2::TransitGatewayRouteTableAssociation
+    Properties:
+      TransitGatewayRouteTableId: !Ref HubRouteTable
+      TransitGatewayAttachmentId: !Ref SharedTgwAttachment
+
+  SharedPropagateToHub:
+    Type: AWS::EC2::TransitGatewayRouteTablePropagation
+    Properties:
+      TransitGatewayRouteTableId: !Ref HubRouteTable
+      TransitGatewayAttachmentId: !Ref SharedTgwAttachment
+
+  SharedPropagateToSpokes:
+    Type: AWS::EC2::TransitGatewayRouteTablePropagation
+    Properties:
+      TransitGatewayRouteTableId: !Ref SpokesRouteTable
+      TransitGatewayAttachmentId: !Ref SharedTgwAttachment
+
+  # ---------------------------------------------------------------- Dev VPC
+  DevVpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: !Ref DevVpcCidr
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - {Key: Name, Value: !Sub "${ProjectName}-dev-vpc"}
+
+  DevSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref DevVpc
+      CidrBlock: !Select [1, !Cidr [!Ref DevVpcCidr, 4, 8]]
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      Tags:
+        - {Key: Name, Value: !Sub "${ProjectName}-dev-private-a"}
+
+  DevSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref DevVpc
+      CidrBlock: !Select [2, !Cidr [!Ref DevVpcCidr, 4, 8]]
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      Tags:
+        - {Key: Name, Value: !Sub "${ProjectName}-dev-private-b"}
+
+  DevRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref DevVpc
+      Tags:
+        - {Key: Name, Value: !Sub "${ProjectName}-dev-rt"}
+
+  DevRouteTableAssocA:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId: !Ref DevRouteTable
+      SubnetId: !Ref DevSubnetA
+
+  DevRouteTableAssocB:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId: !Ref DevRouteTable
+      SubnetId: !Ref DevSubnetB
+
+  DevTgwAttachment:
+    Type: AWS::EC2::TransitGatewayVpcAttachment
+    Properties:
+      TransitGatewayId: !Ref TransitGateway
+      VpcId: !Ref DevVpc
+      SubnetIds: [!Ref DevSubnetA, !Ref DevSubnetB]
+      Tags:
+        - {Key: Name, Value: !Sub "${ProjectName}-dev-attachment"}
+
+  DevAwsRoute:
+    Type: AWS::EC2::Route
+    DependsOn: DevTgwAttachment
+    Properties:
+      RouteTableId: !Ref DevRouteTable
+      DestinationCidrBlock: !Ref AwsSummaryCidr
+      TransitGatewayId: !Ref TransitGateway
+
+  DevOnPremRoute:
+    Type: AWS::EC2::Route
+    DependsOn: DevTgwAttachment
+    Properties:
+      RouteTableId: !Ref DevRouteTable
+      DestinationCidrBlock: !Ref OnPremCidr
+      TransitGatewayId: !Ref TransitGateway
+
+  DevTgwAssociation:
+    Type: AWS::EC2::TransitGatewayRouteTableAssociation
+    Properties:
+      TransitGatewayRouteTableId: !Ref SpokesRouteTable
+      TransitGatewayAttachmentId: !Ref DevTgwAttachment
+
+  DevPropagateToHub:
+    Type: AWS::EC2::TransitGatewayRouteTablePropagation
+    Properties:
+      TransitGatewayRouteTableId: !Ref HubRouteTable
+      TransitGatewayAttachmentId: !Ref DevTgwAttachment
+
+  # ---------------------------------------------------------------- Staging VPC
+  StagingVpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: !Ref StagingVpcCidr
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - {Key: Name, Value: !Sub "${ProjectName}-staging-vpc"}
+
+  StagingSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref StagingVpc
+      CidrBlock: !Select [1, !Cidr [!Ref StagingVpcCidr, 4, 8]]
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      Tags:
+        - {Key: Name, Value: !Sub "${ProjectName}-staging-private-a"}
+
+  StagingSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref StagingVpc
+      CidrBlock: !Select [2, !Cidr [!Ref StagingVpcCidr, 4, 8]]
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      Tags:
+        - {Key: Name, Value: !Sub "${ProjectName}-staging-private-b"}
+
+  StagingRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref StagingVpc
+      Tags:
+        - {Key: Name, Value: !Sub "${ProjectName}-staging-rt"}
+
+  StagingRouteTableAssocA:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId: !Ref StagingRouteTable
+      SubnetId: !Ref StagingSubnetA
+
+  StagingRouteTableAssocB:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId: !Ref StagingRouteTable
+      SubnetId: !Ref StagingSubnetB
+
+  StagingTgwAttachment:
+    Type: AWS::EC2::TransitGatewayVpcAttachment
+    Properties:
+      TransitGatewayId: !Ref TransitGateway
+      VpcId: !Ref StagingVpc
+      SubnetIds: [!Ref StagingSubnetA, !Ref StagingSubnetB]
+      Tags:
+        - {Key: Name, Value: !Sub "${ProjectName}-staging-attachment"}
+
+  StagingAwsRoute:
+    Type: AWS::EC2::Route
+    DependsOn: StagingTgwAttachment
+    Properties:
+      RouteTableId: !Ref StagingRouteTable
+      DestinationCidrBlock: !Ref AwsSummaryCidr
+      TransitGatewayId: !Ref TransitGateway
+
+  StagingOnPremRoute:
+    Type: AWS::EC2::Route
+    DependsOn: StagingTgwAttachment
+    Properties:
+      RouteTableId: !Ref StagingRouteTable
+      DestinationCidrBlock: !Ref OnPremCidr
+      TransitGatewayId: !Ref TransitGateway
+
+  StagingTgwAssociation:
+    Type: AWS::EC2::TransitGatewayRouteTableAssociation
+    Properties:
+      TransitGatewayRouteTableId: !Ref SpokesRouteTable
+      TransitGatewayAttachmentId: !Ref StagingTgwAttachment
+
+  StagingPropagateToHub:
+    Type: AWS::EC2::TransitGatewayRouteTablePropagation
+    Properties:
+      TransitGatewayRouteTableId: !Ref HubRouteTable
+      TransitGatewayAttachmentId: !Ref StagingTgwAttachment
+
+  # ---------------------------------------------------------------- Prod VPC
+  ProdVpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: !Ref ProdVpcCidr
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - {Key: Name, Value: !Sub "${ProjectName}-prod-vpc"}
+
+  ProdSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref ProdVpc
+      CidrBlock: !Select [1, !Cidr [!Ref ProdVpcCidr, 4, 8]]
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      Tags:
+        - {Key: Name, Value: !Sub "${ProjectName}-prod-private-a"}
+
+  ProdSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref ProdVpc
+      CidrBlock: !Select [2, !Cidr [!Ref ProdVpcCidr, 4, 8]]
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      Tags:
+        - {Key: Name, Value: !Sub "${ProjectName}-prod-private-b"}
+
+  ProdRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref ProdVpc
+      Tags:
+        - {Key: Name, Value: !Sub "${ProjectName}-prod-rt"}
+
+  ProdRouteTableAssocA:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId: !Ref ProdRouteTable
+      SubnetId: !Ref ProdSubnetA
+
+  ProdRouteTableAssocB:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId: !Ref ProdRouteTable
+      SubnetId: !Ref ProdSubnetB
+
+  ProdTgwAttachment:
+    Type: AWS::EC2::TransitGatewayVpcAttachment
+    Properties:
+      TransitGatewayId: !Ref TransitGateway
+      VpcId: !Ref ProdVpc
+      SubnetIds: [!Ref ProdSubnetA, !Ref ProdSubnetB]
+      Tags:
+        - {Key: Name, Value: !Sub "${ProjectName}-prod-attachment"}
+
+  ProdAwsRoute:
+    Type: AWS::EC2::Route
+    DependsOn: ProdTgwAttachment
+    Properties:
+      RouteTableId: !Ref ProdRouteTable
+      DestinationCidrBlock: !Ref AwsSummaryCidr
+      TransitGatewayId: !Ref TransitGateway
+
+  ProdOnPremRoute:
+    Type: AWS::EC2::Route
+    DependsOn: ProdTgwAttachment
+    Properties:
+      RouteTableId: !Ref ProdRouteTable
+      DestinationCidrBlock: !Ref OnPremCidr
+      TransitGatewayId: !Ref TransitGateway
+
+  ProdTgwAssociation:
+    Type: AWS::EC2::TransitGatewayRouteTableAssociation
+    Properties:
+      TransitGatewayRouteTableId: !Ref SpokesRouteTable
+      TransitGatewayAttachmentId: !Ref ProdTgwAttachment
+
+  ProdPropagateToHub:
+    Type: AWS::EC2::TransitGatewayRouteTablePropagation
+    Properties:
+      TransitGatewayRouteTableId: !Ref HubRouteTable
+      TransitGatewayAttachmentId: !Ref ProdTgwAttachment
+
+  # ---------------------------------------------------------------- Site-to-Site VPN
+  CustomerGateway:
+    Type: AWS::EC2::CustomerGateway
+    Properties:
+      Type: ipsec.1
+      BgpAsn: !Ref CustomerGatewayAsn
+      IpAddress: !Ref CustomerGatewayIp
+      Tags:
+        - {Key: Name, Value: !Sub "${ProjectName}-cgw"}
+
+  VpnConnection:
+    Type: AWS::EC2::VPNConnection
+    Properties:
+      Type: ipsec.1
+      CustomerGatewayId: !Ref CustomerGateway
+      TransitGatewayId: !Ref TransitGateway
+      StaticRoutesOnly: false
+      VpnTunnelOptionsSpecifications:
+
+        - TunnelInsideCidr: !Ref Tunnel1InsideCidr
+          PreSharedKey: !If [HasTunnel1Key, !Ref Tunnel1PresharedKey, !Ref "AWS::NoValue"]
+          IKEVersions: [{Value: ikev2}]
+          Phase1EncryptionAlgorithms: [{Value: AES256}]
+          Phase1IntegrityAlgorithms: [{Value: SHA2-256}]
+          Phase1DHGroupNumbers: [{Value: 14}]
+          Phase1LifetimeSeconds: 28800
+          Phase2EncryptionAlgorithms: [{Value: AES256}]
+          Phase2IntegrityAlgorithms: [{Value: SHA2-256}]
+          Phase2DHGroupNumbers: [{Value: 14}]
+          Phase2LifetimeSeconds: 3600
+        - TunnelInsideCidr: !Ref Tunnel2InsideCidr
+          PreSharedKey: !If [HasTunnel2Key, !Ref Tunnel2PresharedKey, !Ref "AWS::NoValue"]
+          IKEVersions: [{Value: ikev2}]
+          Phase1EncryptionAlgorithms: [{Value: AES256}]
+          Phase1IntegrityAlgorithms: [{Value: SHA2-256}]
+          Phase1DHGroupNumbers: [{Value: 14}]
+          Phase1LifetimeSeconds: 28800
+          Phase2EncryptionAlgorithms: [{Value: AES256}]
+          Phase2IntegrityAlgorithms: [{Value: SHA2-256}]
+          Phase2DHGroupNumbers: [{Value: 14}]
+          Phase2LifetimeSeconds: 3600
+      Tags:
+        - {Key: Name, Value: !Sub "${ProjectName}-vpn"}
+
+  # CloudFormation does not expose the Transit Gateway attachment that AWS creates for a VPN, so a small
+  # custom resource finds it, associates it with the hub route table and enables route propagation.
+  VpnAttachmentRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+      Policies:
+        - PolicyName: tgw-vpn-attachment
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - ec2:DescribeTransitGatewayAttachments
+                  - ec2:GetTransitGatewayRouteTableAssociations
+                  - ec2:AssociateTransitGatewayRouteTable
+                  - ec2:DisassociateTransitGatewayRouteTable
+                  - ec2:EnableTransitGatewayRouteTablePropagation
+                  - ec2:DisableTransitGatewayRouteTablePropagation
+                Resource: "*"
+
+  VpnAttachmentFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: python3.12
+      Handler: index.handler
+      Timeout: 900
+      Role: !GetAtt VpnAttachmentRole.Arn
+      Code:
+        ZipFile: |
+          import time
+          import boto3
+          import cfnresponse
+          from botocore.exceptions import ClientError
+
+          ec2 = boto3.client("ec2")
+          SKIP = ("Duplicate", "AlreadyAssociated", "NotFound")
+
+
+          def tolerate(fn):
+              try:
+                  fn()
+              except ClientError as e:
+                  if not any(s in e.response["Error"]["Code"] for s in SKIP):
+                      raise
+
+
+          def find(p):
+              r = ec2.describe_transit_gateway_attachments(Filters=[
+                  {"Name": "resource-id", "Values": [p["VpnId"]]},
+                  {"Name": "resource-type", "Values": ["vpn"]},
+                  {"Name": "transit-gateway-id", "Values": [p["TransitGatewayId"]]}])
+              a = [x for x in r["TransitGatewayAttachments"] if x["State"] not in ("deleted", "deleting")]
+              return a[0] if a else None
+
+
+          def setup(p, ctx):
+              while ctx.get_remaining_time_in_millis() > 30000:
+                  a = find(p)
+                  if a and a["State"] == "available":
+                      break
+                  time.sleep(15)
+              else:
+                  raise RuntimeError("VPN attachment did not become available")
+              i = a["TransitGatewayAttachmentId"]
+              hub, spokes = p["HubRouteTableId"], p["SpokesRouteTableId"]
+              tolerate(lambda: ec2.associate_transit_gateway_route_table(
+                  TransitGatewayRouteTableId=hub, TransitGatewayAttachmentId=i))
+              for rt in (hub, spokes):
+                  tolerate(lambda rt=rt: ec2.enable_transit_gateway_route_table_propagation(
+                      TransitGatewayRouteTableId=rt, TransitGatewayAttachmentId=i))
+              return i
+
+
+          def teardown(p, ctx):
+              a = find(p)
+              if not a:
+                  return
+              i = a["TransitGatewayAttachmentId"]
+              hub, spokes = p["HubRouteTableId"], p["SpokesRouteTableId"]
+              for rt in (hub, spokes):
+                  tolerate(lambda rt=rt: ec2.disable_transit_gateway_route_table_propagation(
+                      TransitGatewayRouteTableId=rt, TransitGatewayAttachmentId=i))
+              tolerate(lambda: ec2.disassociate_transit_gateway_route_table(
+                  TransitGatewayRouteTableId=hub, TransitGatewayAttachmentId=i))
+              while ctx.get_remaining_time_in_millis() > 30000:
+                  r = ec2.get_transit_gateway_route_table_associations(
+                      TransitGatewayRouteTableId=hub,
+                      Filters=[{"Name": "transit-gateway-attachment-id", "Values": [i]}])
+                  if not [x for x in r["Associations"] if x["State"] != "disassociated"]:
+                      return
+                  time.sleep(10)
+
+
+          def handler(event, ctx):
+              p = event["ResourceProperties"]
+              status, att = cfnresponse.SUCCESS, ""
+              try:
+                  if event["RequestType"] == "Delete":
+                      teardown(p, ctx)
+                  else:
+                      att = setup(p, ctx)
+              except Exception as e:
+                  print("failed:", e)
+                  if event["RequestType"] != "Delete":
+                      status = cfnresponse.FAILED
+              cfnresponse.send(event, ctx, status, {"AttachmentId": att}, "vpn-attach-" + p["VpnId"])
+
+  VpnAttachmentSetup:
+    Type: Custom::VpnAttachmentSetup
+    Properties:
+      ServiceToken: !GetAtt VpnAttachmentFunction.Arn
+      VpnId: !Ref VpnConnection
+      TransitGatewayId: !Ref TransitGateway
+      HubRouteTableId: !Ref HubRouteTable
+      SpokesRouteTableId: !Ref SpokesRouteTable
+
+  VpnAlarmTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub "${ProjectName}-vpn-alarms"
+      Subscription: !If
+        - HasAlarmEmail
+        - [{Protocol: email, Endpoint: !Ref AlarmEmail}]
+        - !Ref "AWS::NoValue"
+
+  VpnTunnelAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${ProjectName}-vpn-tunnel-degraded"
+      AlarmDescription: At least one VPN tunnel is down (TunnelState below 1; 0.5 means one of two tunnels is up).
+      Namespace: AWS/VPN
+      MetricName: TunnelState
+      Dimensions:
+        - {Name: VpnId, Value: !Ref VpnConnection}
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
+      AlarmActions: [!Ref VpnAlarmTopic]
+      OKActions: [!Ref VpnAlarmTopic]
+
+  # ---------------------------------------------------------------- Route 53 split-horizon DNS
+  PrivateZone:
+    Type: AWS::Route53::HostedZone
+    Properties:
+      Name: !Ref PrivateZoneName
+      HostedZoneConfig:
+        Comment: !Sub "${ProjectName} private zone, associated with all four VPCs"
+      VPCs:
+
+        - {VPCId: !Ref SharedVpc, VPCRegion: !Ref "AWS::Region"}
+        - {VPCId: !Ref DevVpc, VPCRegion: !Ref "AWS::Region"}
+        - {VPCId: !Ref StagingVpc, VPCRegion: !Ref "AWS::Region"}
+        - {VPCId: !Ref ProdVpc, VPCRegion: !Ref "AWS::Region"}
+
+  CheckRecord:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref PrivateZone
+      Name: !Sub "check.${PrivateZoneName}"
+      Type: A
+      TTL: "60"
+      ResourceRecords: [!Ref CheckRecordIp]
+
+  ResolverSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: DNS to and from the Route 53 Resolver endpoints
+      VpcId: !Ref SharedVpc
+      SecurityGroupIngress:
+        - {IpProtocol: udp, FromPort: 53, ToPort: 53, CidrIp: !Ref OnPremCidr}
+        - {IpProtocol: tcp, FromPort: 53, ToPort: 53, CidrIp: !Ref OnPremCidr}
+        - {IpProtocol: udp, FromPort: 53, ToPort: 53, CidrIp: !Ref AwsSummaryCidr}
+        - {IpProtocol: tcp, FromPort: 53, ToPort: 53, CidrIp: !Ref AwsSummaryCidr}
+      Tags:
+        - {Key: Name, Value: !Sub "${ProjectName}-resolver-sg"}
+
+  InboundEndpoint:
+    Type: AWS::Route53Resolver::ResolverEndpoint
+    Properties:
+      Name: !Sub "${ProjectName}-inbound"
+      Direction: INBOUND
+      SecurityGroupIds: [!Ref ResolverSecurityGroup]
+      IpAddresses:
+        - SubnetId: !Ref SharedSubnetA
+        - SubnetId: !Ref SharedSubnetB
+
+  OutboundEndpoint:
+    Type: AWS::Route53Resolver::ResolverEndpoint
+    Properties:
+      Name: !Sub "${ProjectName}-outbound"
+      Direction: OUTBOUND
+      SecurityGroupIds: [!Ref ResolverSecurityGroup]
+      IpAddresses:
+        - SubnetId: !Ref SharedSubnetA
+        - SubnetId: !Ref SharedSubnetB
+
+  OnPremForwardRule:
+    Type: AWS::Route53Resolver::ResolverRule
+    Properties:
+      Name: !Sub "${ProjectName}-forward-onprem"
+      DomainName: !Ref OnPremDomain
+      RuleType: FORWARD
+      ResolverEndpointId: !Ref OutboundEndpoint
+      TargetIps:
+        - {Ip: !Ref OnPremDnsIp, Port: "53"}
+
+  SharedRuleAssociation:
+    Type: AWS::Route53Resolver::ResolverRuleAssociation
+    Properties:
+      ResolverRuleId: !Ref OnPremForwardRule
+      VPCId: !Ref SharedVpc
+
+  DevRuleAssociation:
+    Type: AWS::Route53Resolver::ResolverRuleAssociation
+    Properties:
+      ResolverRuleId: !Ref OnPremForwardRule
+      VPCId: !Ref DevVpc
+
+  StagingRuleAssociation:
+    Type: AWS::Route53Resolver::ResolverRuleAssociation
+    Properties:
+      ResolverRuleId: !Ref OnPremForwardRule
+      VPCId: !Ref StagingVpc
+
+  ProdRuleAssociation:
+    Type: AWS::Route53Resolver::ResolverRuleAssociation
+    Properties:
+      ResolverRuleId: !Ref OnPremForwardRule
+      VPCId: !Ref ProdVpc
+
+  # ---------------------------------------------------------------- Optional test instances (SSM only, no public IPs)
+  TestInstanceRole:
+    Type: AWS::IAM::Role
+    Condition: CreateTestInstances
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: ec2.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"
+
+  TestInstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Condition: CreateTestInstances
+    Properties:
+      Roles: [!Ref TestInstanceRole]
+
+  SharedEndpointSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Condition: CreateTestInstances
+    Properties:
+      GroupDescription: HTTPS from the shared VPC to the SSM interface endpoints
+      VpcId: !Ref SharedVpc
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: !Ref SharedVpcCidr}
+
+  SharedInstanceSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Condition: CreateTestInstances
+    Properties:
+      GroupDescription: ICMP from AWS and on-premises ranges (connectivity test)
+      VpcId: !Ref SharedVpc
+      SecurityGroupIngress:
+        - {IpProtocol: icmp, FromPort: -1, ToPort: -1, CidrIp: !Ref AwsSummaryCidr}
+        - {IpProtocol: icmp, FromPort: -1, ToPort: -1, CidrIp: !Ref OnPremCidr}
+
+  SharedEndpointSsm:
+    Type: AWS::EC2::VPCEndpoint
+    Condition: CreateTestInstances
+    Properties:
+      VpcEndpointType: Interface
+      VpcId: !Ref SharedVpc
+      ServiceName: !Sub "com.amazonaws.${AWS::Region}.ssm"
+      SubnetIds: [!Ref SharedSubnetA, !Ref SharedSubnetB]
+      SecurityGroupIds: [!Ref SharedEndpointSecurityGroup]
+      PrivateDnsEnabled: true
+
+  SharedEndpointSsmmessages:
+    Type: AWS::EC2::VPCEndpoint
+    Condition: CreateTestInstances
+    Properties:
+      VpcEndpointType: Interface
+      VpcId: !Ref SharedVpc
+      ServiceName: !Sub "com.amazonaws.${AWS::Region}.ssmmessages"
+      SubnetIds: [!Ref SharedSubnetA, !Ref SharedSubnetB]
+      SecurityGroupIds: [!Ref SharedEndpointSecurityGroup]
+      PrivateDnsEnabled: true
+
+  SharedEndpointEc2messages:
+    Type: AWS::EC2::VPCEndpoint
+    Condition: CreateTestInstances
+    Properties:
+      VpcEndpointType: Interface
+      VpcId: !Ref SharedVpc
+      ServiceName: !Sub "com.amazonaws.${AWS::Region}.ec2messages"
+      SubnetIds: [!Ref SharedSubnetA, !Ref SharedSubnetB]
+      SecurityGroupIds: [!Ref SharedEndpointSecurityGroup]
+      PrivateDnsEnabled: true
+
+  SharedInstance:
+    Type: AWS::EC2::Instance
+    Condition: CreateTestInstances
+    DependsOn: [SharedEndpointSsm, SharedEndpointSsmmessages, SharedEndpointEc2messages]
+    Properties:
+      ImageId: !Ref LatestAmiId
+      InstanceType: !Ref TestInstanceType
+      SubnetId: !Ref SharedSubnetA
+      SecurityGroupIds: [!Ref SharedInstanceSecurityGroup]
+      IamInstanceProfile: !Ref TestInstanceProfile
+      Tags:
+        - {Key: Name, Value: !Sub "${ProjectName}-shared-test"}
+
+  SharedAppRecord:
+    Type: AWS::Route53::RecordSet
+    Condition: CreateTestInstances
+    Properties:
+      HostedZoneId: !Ref PrivateZone
+      Name: !Sub "shared-app.${PrivateZoneName}"
+      Type: A
+      TTL: "60"
+      ResourceRecords: [!GetAtt SharedInstance.PrivateIp]
+
+  DevEndpointSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Condition: CreateTestInstances
+    Properties:
+      GroupDescription: HTTPS from the dev VPC to the SSM interface endpoints
+      VpcId: !Ref DevVpc
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: !Ref DevVpcCidr}
+
+  DevInstanceSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Condition: CreateTestInstances
+    Properties:
+      GroupDescription: ICMP from AWS and on-premises ranges (connectivity test)
+      VpcId: !Ref DevVpc
+      SecurityGroupIngress:
+        - {IpProtocol: icmp, FromPort: -1, ToPort: -1, CidrIp: !Ref AwsSummaryCidr}
+        - {IpProtocol: icmp, FromPort: -1, ToPort: -1, CidrIp: !Ref OnPremCidr}
+
+  DevEndpointSsm:
+    Type: AWS::EC2::VPCEndpoint
+    Condition: CreateTestInstances
+    Properties:
+      VpcEndpointType: Interface
+      VpcId: !Ref DevVpc
+      ServiceName: !Sub "com.amazonaws.${AWS::Region}.ssm"
+      SubnetIds: [!Ref DevSubnetA, !Ref DevSubnetB]
+      SecurityGroupIds: [!Ref DevEndpointSecurityGroup]
+      PrivateDnsEnabled: true
+
+  DevEndpointSsmmessages:
+    Type: AWS::EC2::VPCEndpoint
+    Condition: CreateTestInstances
+    Properties:
+      VpcEndpointType: Interface
+      VpcId: !Ref DevVpc
+      ServiceName: !Sub "com.amazonaws.${AWS::Region}.ssmmessages"
+      SubnetIds: [!Ref DevSubnetA, !Ref DevSubnetB]
+      SecurityGroupIds: [!Ref DevEndpointSecurityGroup]
+      PrivateDnsEnabled: true
+
+  DevEndpointEc2messages:
+    Type: AWS::EC2::VPCEndpoint
+    Condition: CreateTestInstances
+    Properties:
+      VpcEndpointType: Interface
+      VpcId: !Ref DevVpc
+      ServiceName: !Sub "com.amazonaws.${AWS::Region}.ec2messages"
+      SubnetIds: [!Ref DevSubnetA, !Ref DevSubnetB]
+      SecurityGroupIds: [!Ref DevEndpointSecurityGroup]
+      PrivateDnsEnabled: true
+
+  DevInstance:
+    Type: AWS::EC2::Instance
+    Condition: CreateTestInstances
+    DependsOn: [DevEndpointSsm, DevEndpointSsmmessages, DevEndpointEc2messages]
+    Properties:
+      ImageId: !Ref LatestAmiId
+      InstanceType: !Ref TestInstanceType
+      SubnetId: !Ref DevSubnetA
+      SecurityGroupIds: [!Ref DevInstanceSecurityGroup]
+      IamInstanceProfile: !Ref TestInstanceProfile
+      Tags:
+        - {Key: Name, Value: !Sub "${ProjectName}-dev-test"}
+
+  DevAppRecord:
+    Type: AWS::Route53::RecordSet
+    Condition: CreateTestInstances
+    Properties:
+      HostedZoneId: !Ref PrivateZone
+      Name: !Sub "dev-app.${PrivateZoneName}"
+      Type: A
+      TTL: "60"
+      ResourceRecords: [!GetAtt DevInstance.PrivateIp]
+
+  StagingEndpointSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Condition: CreateTestInstances
+    Properties:
+      GroupDescription: HTTPS from the staging VPC to the SSM interface endpoints
+      VpcId: !Ref StagingVpc
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: !Ref StagingVpcCidr}
+
+  StagingInstanceSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Condition: CreateTestInstances
+    Properties:
+      GroupDescription: ICMP from AWS and on-premises ranges (connectivity test)
+      VpcId: !Ref StagingVpc
+      SecurityGroupIngress:
+        - {IpProtocol: icmp, FromPort: -1, ToPort: -1, CidrIp: !Ref AwsSummaryCidr}
+        - {IpProtocol: icmp, FromPort: -1, ToPort: -1, CidrIp: !Ref OnPremCidr}
+
+  StagingEndpointSsm:
+    Type: AWS::EC2::VPCEndpoint
+    Condition: CreateTestInstances
+    Properties:
+      VpcEndpointType: Interface
+      VpcId: !Ref StagingVpc
+      ServiceName: !Sub "com.amazonaws.${AWS::Region}.ssm"
+      SubnetIds: [!Ref StagingSubnetA, !Ref StagingSubnetB]
+      SecurityGroupIds: [!Ref StagingEndpointSecurityGroup]
+      PrivateDnsEnabled: true
+
+  StagingEndpointSsmmessages:
+    Type: AWS::EC2::VPCEndpoint
+    Condition: CreateTestInstances
+    Properties:
+      VpcEndpointType: Interface
+      VpcId: !Ref StagingVpc
+      ServiceName: !Sub "com.amazonaws.${AWS::Region}.ssmmessages"
+      SubnetIds: [!Ref StagingSubnetA, !Ref StagingSubnetB]
+      SecurityGroupIds: [!Ref StagingEndpointSecurityGroup]
+      PrivateDnsEnabled: true
+
+  StagingEndpointEc2messages:
+    Type: AWS::EC2::VPCEndpoint
+    Condition: CreateTestInstances
+    Properties:
+      VpcEndpointType: Interface
+      VpcId: !Ref StagingVpc
+      ServiceName: !Sub "com.amazonaws.${AWS::Region}.ec2messages"
+      SubnetIds: [!Ref StagingSubnetA, !Ref StagingSubnetB]
+      SecurityGroupIds: [!Ref StagingEndpointSecurityGroup]
+      PrivateDnsEnabled: true
+
+  StagingInstance:
+    Type: AWS::EC2::Instance
+    Condition: CreateTestInstances
+    DependsOn: [StagingEndpointSsm, StagingEndpointSsmmessages, StagingEndpointEc2messages]
+    Properties:
+      ImageId: !Ref LatestAmiId
+      InstanceType: !Ref TestInstanceType
+      SubnetId: !Ref StagingSubnetA
+      SecurityGroupIds: [!Ref StagingInstanceSecurityGroup]
+      IamInstanceProfile: !Ref TestInstanceProfile
+      Tags:
+        - {Key: Name, Value: !Sub "${ProjectName}-staging-test"}
+
+  StagingAppRecord:
+    Type: AWS::Route53::RecordSet
+    Condition: CreateTestInstances
+    Properties:
+      HostedZoneId: !Ref PrivateZone
+      Name: !Sub "staging-app.${PrivateZoneName}"
+      Type: A
+      TTL: "60"
+      ResourceRecords: [!GetAtt StagingInstance.PrivateIp]
+
+  ProdEndpointSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Condition: CreateTestInstances
+    Properties:
+      GroupDescription: HTTPS from the prod VPC to the SSM interface endpoints
+      VpcId: !Ref ProdVpc
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: !Ref ProdVpcCidr}
+
+  ProdInstanceSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Condition: CreateTestInstances
+    Properties:
+      GroupDescription: ICMP from AWS and on-premises ranges (connectivity test)
+      VpcId: !Ref ProdVpc
+      SecurityGroupIngress:
+        - {IpProtocol: icmp, FromPort: -1, ToPort: -1, CidrIp: !Ref AwsSummaryCidr}
+        - {IpProtocol: icmp, FromPort: -1, ToPort: -1, CidrIp: !Ref OnPremCidr}
+
+  ProdEndpointSsm:
+    Type: AWS::EC2::VPCEndpoint
+    Condition: CreateTestInstances
+    Properties:
+      VpcEndpointType: Interface
+      VpcId: !Ref ProdVpc
+      ServiceName: !Sub "com.amazonaws.${AWS::Region}.ssm"
+      SubnetIds: [!Ref ProdSubnetA, !Ref ProdSubnetB]
+      SecurityGroupIds: [!Ref ProdEndpointSecurityGroup]
+      PrivateDnsEnabled: true
+
+  ProdEndpointSsmmessages:
+    Type: AWS::EC2::VPCEndpoint
+    Condition: CreateTestInstances
+    Properties:
+      VpcEndpointType: Interface
+      VpcId: !Ref ProdVpc
+      ServiceName: !Sub "com.amazonaws.${AWS::Region}.ssmmessages"
+      SubnetIds: [!Ref ProdSubnetA, !Ref ProdSubnetB]
+      SecurityGroupIds: [!Ref ProdEndpointSecurityGroup]
+      PrivateDnsEnabled: true
+
+  ProdEndpointEc2messages:
+    Type: AWS::EC2::VPCEndpoint
+    Condition: CreateTestInstances
+    Properties:
+      VpcEndpointType: Interface
+      VpcId: !Ref ProdVpc
+      ServiceName: !Sub "com.amazonaws.${AWS::Region}.ec2messages"
+      SubnetIds: [!Ref ProdSubnetA, !Ref ProdSubnetB]
+      SecurityGroupIds: [!Ref ProdEndpointSecurityGroup]
+      PrivateDnsEnabled: true
+
+  ProdInstance:
+    Type: AWS::EC2::Instance
+    Condition: CreateTestInstances
+    DependsOn: [ProdEndpointSsm, ProdEndpointSsmmessages, ProdEndpointEc2messages]
+    Properties:
+      ImageId: !Ref LatestAmiId
+      InstanceType: !Ref TestInstanceType
+      SubnetId: !Ref ProdSubnetA
+      SecurityGroupIds: [!Ref ProdInstanceSecurityGroup]
+      IamInstanceProfile: !Ref TestInstanceProfile
+      Tags:
+        - {Key: Name, Value: !Sub "${ProjectName}-prod-test"}
+
+  ProdAppRecord:
+    Type: AWS::Route53::RecordSet
+    Condition: CreateTestInstances
+    Properties:
+      HostedZoneId: !Ref PrivateZone
+      Name: !Sub "prod-app.${PrivateZoneName}"
+      Type: A
+      TTL: "60"
+      ResourceRecords: [!GetAtt ProdInstance.PrivateIp]
+
+Outputs:
+  TransitGatewayId:
+    Value: !Ref TransitGateway
+  SpokesRouteTableId:
+    Value: !Ref SpokesRouteTable
+  HubRouteTableId:
+    Value: !Ref HubRouteTable
+  VpnConnectionId:
+    Value: !Ref VpnConnection
+  CustomerGatewayId:
+    Value: !Ref CustomerGateway
+  VpnAttachmentId:
+    Description: Transit Gateway attachment created for the VPN (found by the custom resource).
+    Value: !GetAtt VpnAttachmentSetup.AttachmentId
+  InboundEndpointId:
+    Description: Point the on-premises DNS forwarder for the private zone at this endpoint's IP addresses.
+    Value: !Ref InboundEndpoint
+  OutboundEndpointId:
+    Value: !Ref OutboundEndpoint
+  PrivateZoneId:
+    Value: !Ref PrivateZone
+  AlarmTopicArn:
+    Value: !Ref VpnAlarmTopic
+  SharedVpcId:
+    Value: !Ref SharedVpc
+  DevVpcId:
+    Value: !Ref DevVpc
+  StagingVpcId:
+    Value: !Ref StagingVpc
+  ProdVpcId:
+    Value: !Ref ProdVpc
+  SharedInstanceId:
+    Condition: CreateTestInstances
+    Value: !Ref SharedInstance
+  DevInstanceId:
+    Condition: CreateTestInstances
+    Value: !Ref DevInstance
+  StagingInstanceId:
+    Condition: CreateTestInstances
+    Value: !Ref StagingInstance
+  ProdInstanceId:
+    Condition: CreateTestInstances
+    Value: !Ref ProdInstance
