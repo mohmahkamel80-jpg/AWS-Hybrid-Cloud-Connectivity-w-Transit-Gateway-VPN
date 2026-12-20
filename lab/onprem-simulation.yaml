@@ -1,0 +1,208 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  LAB ONLY. Simulates an on-premises data center inside AWS (a VPC with a strongSwan/FRR router and a
+  dnsmasq DNS server) so the Site-to-Site VPN can be tested without hardware. Deploy it first, use its
+  RouterPublicIp as CustomerGatewayIp in the main stack, then run scripts/configure_onprem_router.py.
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: hybrid-onprem
+    AllowedPattern: '^[a-z][a-z0-9-]{1,20}$'
+  OnPremCidr:
+    Type: String
+    Default: 192.168.0.0/16
+    AllowedPattern: '^(\d{1,3}\.){2}0\.0/16$'
+    Description: Must be a /16 and match OnPremCidr of the main stack.
+  AwsSummaryCidr:
+    Type: String
+    Default: 10.0.0.0/8
+    Description: Traffic for the AWS side is routed to the router instance.
+  RouterPrivateIp:
+    Type: String
+    Default: 192.168.1.10
+    Description: Must sit inside 192.168.1.0/24 (the first /24 carved from OnPremCidr + 1) and match OnPremDnsIp of the main stack.
+  HostPrivateIp:
+    Type: String
+    Default: 192.168.1.20
+  InstanceType:
+    Type: String
+    Default: t3.small
+  RouterAmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/canonical/ubuntu/server/22.04/stable/current/amd64/hvm/ebs-gp2/ami-id
+  HostAmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+
+Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: !Ref OnPremCidr
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - {Key: Name, Value: !Sub "${ProjectName}-vpc"}
+
+  Igw:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - {Key: Name, Value: !Sub "${ProjectName}-igw"}
+
+  IgwAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref Vpc
+      InternetGatewayId: !Ref Igw
+
+  Subnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: !Select [1, !Cidr [!Ref OnPremCidr, 4, 8]]
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      MapPublicIpOnLaunch: false
+      Tags:
+        - {Key: Name, Value: !Sub "${ProjectName}-lan"}
+
+  RouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+
+  RouteTableAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      RouteTableId: !Ref RouteTable
+      SubnetId: !Ref Subnet
+
+  InternetRoute:
+    Type: AWS::EC2::Route
+    DependsOn: IgwAttachment
+    Properties:
+      RouteTableId: !Ref RouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref Igw
+
+  # Traffic for AWS leaves the "LAN" through the router instance, like it would through a real VPN device.
+  AwsRoute:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref RouteTable
+      DestinationCidrBlock: !Ref AwsSummaryCidr
+      InstanceId: !Ref Router
+
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: ec2.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"
+
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref Role]
+
+  RouterSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: IPsec from the internet, everything from the lab and AWS ranges
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - {IpProtocol: udp, FromPort: 500, ToPort: 500, CidrIp: 0.0.0.0/0}
+        - {IpProtocol: udp, FromPort: 4500, ToPort: 4500, CidrIp: 0.0.0.0/0}
+        - {IpProtocol: "50", CidrIp: 0.0.0.0/0}
+        - {IpProtocol: "-1", CidrIp: !Ref OnPremCidr}
+        - {IpProtocol: "-1", CidrIp: !Ref AwsSummaryCidr}
+
+  HostSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Lab host, reachable from the lab and AWS ranges
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - {IpProtocol: "-1", CidrIp: !Ref OnPremCidr}
+        - {IpProtocol: "-1", CidrIp: !Ref AwsSummaryCidr}
+
+  Router:
+    Type: AWS::EC2::Instance
+    DependsOn: IgwAttachment
+    Properties:
+      ImageId: !Ref RouterAmiId
+      InstanceType: !Ref InstanceType
+      SourceDestCheck: false
+      IamInstanceProfile: !Ref InstanceProfile
+      NetworkInterfaces:
+        - DeviceIndex: "0"
+          SubnetId: !Ref Subnet
+          PrivateIpAddress: !Ref RouterPrivateIp
+          GroupSet: [!Ref RouterSecurityGroup]
+          AssociatePublicIpAddress: false
+      Tags:
+        - {Key: Name, Value: !Sub "${ProjectName}-router"}
+      UserData:
+        Fn::Base64: |
+          #!/bin/bash
+          set -x
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -y
+          apt-get install -y strongswan strongswan-starter frr dnsmasq
+          printf 'net.ipv4.ip_forward=1\nnet.ipv4.conf.all.accept_redirects=0\nnet.ipv4.conf.all.send_redirects=0\nnet.ipv4.conf.all.rp_filter=2\nnet.ipv4.conf.default.rp_filter=2\n' > /etc/sysctl.d/99-router.conf
+          sysctl --system
+          printf 'charon {\n  install_routes = no\n}\n' > /etc/strongswan.d/zz-lab.conf
+          sed -i 's/^bgpd=no/bgpd=yes/' /etc/frr/daemons
+          systemctl enable frr dnsmasq
+          systemctl enable strongswan-starter || true
+          touch /var/lib/router-bootstrap-done
+
+  RouterEip:
+    Type: AWS::EC2::EIP
+    DependsOn: IgwAttachment
+    Properties:
+      Domain: vpc
+      InstanceId: !Ref Router
+      Tags:
+        - {Key: Name, Value: !Sub "${ProjectName}-router-eip"}
+
+  Host:
+    Type: AWS::EC2::Instance
+    DependsOn: IgwAttachment
+    Properties:
+      ImageId: !Ref HostAmiId
+      InstanceType: t3.micro
+      IamInstanceProfile: !Ref InstanceProfile
+      NetworkInterfaces:
+        - DeviceIndex: "0"
+          SubnetId: !Ref Subnet
+          PrivateIpAddress: !Ref HostPrivateIp
+          GroupSet: [!Ref HostSecurityGroup]
+          AssociatePublicIpAddress: true
+      Tags:
+        - {Key: Name, Value: !Sub "${ProjectName}-host"}
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          mkdir -p /etc/systemd/resolved.conf.d
+          printf '[Resolve]\nDNS=${RouterPrivateIp}\nDomains=~.\n' > /etc/systemd/resolved.conf.d/lab.conf
+          systemctl restart systemd-resolved
+
+Outputs:
+  RouterInstanceId:
+    Value: !Ref Router
+  RouterPublicIp:
+    Description: Use as CustomerGatewayIp in the main stack.
+    Value: !Ref RouterEip
+  RouterPrivateIp:
+    Value: !Ref RouterPrivateIp
+  HostInstanceId:
+    Value: !Ref Host
+  VpcId:
+    Value: !Ref Vpc
